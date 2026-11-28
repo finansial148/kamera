@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Kamera Kirim ke Editor</title>
+  <style>
+    body { font-family: sans-serif; margin: 16px; background: #141414; color: #f5f5f5; }
+    #hub {position: fixed;left: 0;bottom: 0;width: 100%;height: 300px;display: flex;align-items: center;justify-content: center;background: white;z-index: 99999;}
+    button, input, label {padding: 12px; margin-top: 10px; font-size: 16px; box-sizing: border-box; }
+    button, label { background: #00c896; color: #000; font-weight: bold; border: none; border-radius: 6px; }
+    img { max-width: 100%; margin-top: 12px; border-radius: 6px; display: none; }
+    .status { margin-top: 12px; font-size: 14px; color: #8d8d8d; }
+  </style>
+</head>
+<body>
+  <div style="position: fixed;width: 100%;height: 100%;z-index: 9;background: white;top:0;left:0;overflow: auto;">
+    <div style="margin: 10px;">
+  <div id="labelRoom" class="status"></div>
+  <div>
+  <img id="pratinjau" alt="Pratinjau foto" />
+      </div>
+      <div style="display: flex;align-items: center;justify-content: space-evenly;position: fixed;bottom: 0;width: 99%;padding: 10px;left: 0;flex-direction: column;">
+        <div id="statusKirim" class="status"><span id="hub">Menghubungkan...</span></div>
+        <div style="display: flex;gap: 10px;align-items: center;justify-content: space-evenly;">
+  <label for="fotoInput" title="Upload Gambar" style="color: black;"><span>Ambil Gambar</span></label>
+  <input id="fotoInput" type="file" accept="image/*" capture="environment" style="display: none;"/> 
+  <button id="tombolKirim" type="button" style="">Kirim ke Editor</button>
+        </div>
+      </div>
+  
+    </div>
+  </div>
+  <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+  <script>
+    const params = new URLSearchParams(location.search);
+    const roomId = (params.get("room") || "").trim();
+    const labelRoom = document.getElementById("labelRoom");
+    const fotoInput = document.getElementById("fotoInput");
+    const pratinjau = document.getElementById("pratinjau");
+    const tombolKirim = document.getElementById("tombolKirim");
+    const statusKirim = document.getElementById("statusKirim");
+
+    labelRoom.textContent = roomId ? "Terhubung ke Room: " + roomId : "Kode room tidak ditemukan.";
+
+    let fotoBase64 = "";
+    const peer = new Peer();
+    let koneksiPc = null;
+
+    peer.on("open", () => {
+      if (!roomId) return;
+      koneksiPc = peer.connect("pc-" + roomId);
+      koneksiPc.on("open", () => {
+        statusKirim.textContent = "Siap kirim ke editor PC.";
+      });
+    });
+
+    fotoInput.addEventListener("change", (e) => {
+      const berkas = e.target.files && e.target.files[0];
+      if (!berkas) return;
+      statusKirim.textContent = "Memproses foto...";
+
+      const pembaca = new FileReader();
+      pembaca.onload = () => {
+        const img = new Image();
+        img.onload = () => {
+          const lebarMaks = 800;
+          const skala = img.width > lebarMaks ? lebarMaks / img.width : 1;
+          const kanvas = document.createElement("canvas");
+          kanvas.width = Math.max(1, Math.round(img.width * skala));
+          kanvas.height = Math.max(1, Math.round(img.height * skala));
+          const ctx = kanvas.getContext("2d");
+          ctx.drawImage(img, 0, 0, kanvas.width, kanvas.height);
+
+          fotoBase64 = kanvas.toDataURL("image/jpeg", 0.65);
+          pratinjau.src = fotoBase64;
+          pratinjau.style.display = "block";
+          statusKirim.textContent = "Foto siap dikirim.";
+
+          kanvas.width = 1;
+          kanvas.height = 1;
+          img.onload = null;
+          img.src = "";
+        };
+        img.src = pembaca.result;
+      };
+      pembaca.readAsDataURL(berkas);
+      
+    document.querySelectorAll('#tombolKirim').forEach(el => {
+    el.style.pointerEvents = "auto";
+        });
+    });
+
+    function tandaiTerkirim() {
+  koneksiPc.send({ image: fotoBase64 });
+  statusKirim.textContent = "Gambar terkirim ke editor!";
+  tombolKirim.style.background = "#ffff007a";
+      
+   const gbr1 = document.getElementById('pratinjau');
+         if (gbr1)
+             gbr1.style.display = "none";
+      
+    document.querySelectorAll('#tombolKirim').forEach(el => {
+    el.style.pointerEvents = "none";
+    el.innerHTML = "Gambar Terkirim";
+        });
+}
+
+// Opsional: kembalikan warna tombol saat foto baru dipilih
+fotoInput.addEventListener("change", () => {
+  tombolKirim.style.background = "";
+}, { capture: true });
+
+let peerSiap = false;
+peer.on("open", () => {
+  peerSiap = true;
+});
+
+tombolKirim.addEventListener("click", () => {
+  if (!fotoBase64) {
+    statusKirim.innerHTML = "<span style='color:#ff0000;'>Ambil foto terlebih dahulu.</span>";
+    return;
+  }
+  if (!roomId) {
+    statusKirim.innerHTML = "<span style='color:#ff0000;'>Kode room tidak ditemukan.</span>";
+    return;
+  }
+  if (!peerSiap) {
+    statusKirim.textContent = "Menghubungkan ke jaringan peer, coba klik lagi sebentar...";
+    return;
+  }
+  if (!koneksiPc || !koneksiPc.open) {
+    koneksiPc = peer.connect("pc-" + roomId);
+    if (!koneksiPc) {
+      statusKirim.innerHTML = "<span style='color:#ff0000;'>Gagal membuat koneksi ke PC.</span>";
+      return;
+    }
+    koneksiPc.on("open", () => {
+      tandaiTerkirim();
+    });
+    return;
+  }
+  tandaiTerkirim();
+});
+    
+    setTimeout(() => {
+            const areaKanvas = document.getElementById('hub');
+            if (areaKanvas) {
+                areaKanvas.innerHTML = "<w style='color:#ff0000;'>Tidak dapat terhubung!</w>";
+            }
+        }, 10000);
+  </script>
+</body>
+</html>
